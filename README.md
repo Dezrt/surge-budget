@@ -8,8 +8,8 @@
 
 ## Зачем я это сделал
 
-`kubectl rollout status` может зависнуть на новых Pod в состоянии `Pending`,
-если для surge-реплик не осталось свободных requests. Особенно легко пропустить
+При превышении ResourceQuota API Server отклоняет создание Pod (FailedCreate).
+Если Pod создан, но не помещается на Node, возможен Pending (FailedScheduling). Особенно легко пропустить
 проблему, когда одновременно меняются:
 
 - requests контейнера;
@@ -142,3 +142,20 @@ LimitRange. Surge Budget использует limit как request, когда �
 
 Это намеренные границы: инструмент отвечает только на один вопрос — достаточно
 ли namespace-бюджета requests для проведения RollingUpdate.
+
+## Rollout Strategy Advisor (experimental)
+
+```bash
+surge-budget --current examples/current-deployment.yaml --candidate examples/candidate-deployment.yaml --quota examples/quota-tight.yaml --min-available 5
+```
+
+Advisor ranks absolute surge values from 0 to replicas by availability, then surge.
+For the tight example it suggests maxSurge=0, maxUnavailable=1 (4900m CPU).
+With --min-available 6 it returns exit code 2: no strategy fits this conservative model.
+Exit 0 in advisor mode means a suggestion exists, not that the original candidate fits.
+JSON output contains a strategies array. No manifests or cluster objects are modified.
+
+The bound assumes equal positive replica counts, stable background usage, explicit
+requests and no extra terminating Pods. It is not a scheduling or readiness simulation.
+A rejected strategy may still work in practice; a suggested strategy may fail due to
+admission, termination delays, scheduling, or application health. Review before applying.
